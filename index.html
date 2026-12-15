@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Youth Parliament — Live Stage &amp; Polling</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- QR Code Library -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-indigo-500/40">
+
+  <!-- Connection / Firestore Error Banner -->
+  <div id="config-warning" class="hidden bg-amber-500 text-slate-950 text-sm font-semibold text-center py-2 px-4"></div>
+
+  <!-- Non-Blocking Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg text-sm font-medium shadow-xl border transition"></div>
+
+  <!-- Clean Top Navbar (Hidden automatically during Main Screen Fullscreen) -->
+  <header id="app-header" class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 id="header-title" class="text-lg font-bold tracking-tight text-white">Youth Parliament 2026</h1>
+          <span id="header-round-badge" class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
+            Round 1
+          </span>
+          <span id="status-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            Standby
+          </span>
+        </div>
+        <p id="header-topic" class="text-xs text-slate-400 mt-0.5">Topic: Loading...</p>
+      </div>
+
+      <span id="role-badge" class="hidden self-start sm:self-auto text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+        Portal
+      </span>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- ===================== PUBLIC LEADERBOARD (Admin-Published Only — Shown on Main Screen, Audience & Judge Portals) ===================== -->
+    <section id="public-leaderboard-section" class="hidden bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/30 border border-amber-500/40 rounded-2xl p-5 sm:p-6 space-y-6 shadow-2xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div class="space-y-1">
+          <span id="public-lb-round-pill" class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+            Round 1 — Official Results
+          </span>
+          <h2 id="public-lb-title" class="text-2xl sm:text-3xl font-bold text-white">Round 1 Standings</h2>
+          <p id="public-leaderboard-meta" class="text-xs text-slate-400">
+            Formula: (80% × Mean Judge Score) + (20% × Mean Audience Score)
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <div id="public-lb-tabs" class="hidden bg-slate-950 border border-slate-800 p-1 rounded-lg flex items-center gap-1">
+            <button id="public-lb-tab-r1" type="button" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-amber-500 text-slate-950 transition">
+              Round 1
+            </button>
+            <button id="public-lb-tab-r2" type="button" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition">
+              Round 2
+            </button>
+          </div>
+          <span id="public-leaderboard-count" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300">
+            0 participant(s)
+          </span>
+        </div>
+      </div>
+
+      <!-- First Place & Runner Up Cards (Shown ONLY for Round 2) -->
+      <div id="public-leaderboard-podium" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+      <!-- Complete Standings Table -->
+      <div class="space-y-2.5">
+        <h3 id="public-leaderboard-table-title" class="text-sm font-bold text-slate-200 uppercase tracking-wider">Complete Standings — All Participants</h3>
+        <div class="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/70">
+          <table class="w-full text-left text-sm">
+            <thead class="text-xs uppercase text-slate-400 bg-slate-900/90 border-b border-slate-800">
+              <tr>
+                <th class="py-3 px-3.5">Rank</th>
+                <th class="py-3 px-3.5">Participant</th>
+                <th class="py-3 px-3.5 text-right">Judge's Score (80%)</th>
+                <th class="py-3 px-3.5 text-right">Audience's Score (20%)</th>
+                <th class="py-3 px-3.5 text-right">Overall Score</th>
+              </tr>
+            </thead>
+            <tbody id="public-leaderboard-table-body" class="divide-y divide-slate-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 0: GIANT MAIN SCREEN (#stage — Auditorium Projector) ===================== -->
+    <section id="tab-stage" class="hidden space-y-6">
+      <div class="flex justify-end">
+        <button id="stage-fullscreen-btn" type="button"
+          class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold px-4 py-2 rounded-lg transition">
+          Toggle Fullscreen
+        </button>
+      </div>
+
+      <!-- Main Screen Standby -->
+      <div id="stage-screen-empty" class="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/50 border border-slate-800 rounded-3xl p-10 sm:p-16 text-center space-y-4 shadow-2xl">
+        <span id="stage-screen-empty-round" class="inline-block text-sm font-bold uppercase tracking-widest px-4 py-1.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
+          Round 1
+        </span>
+        <h2 class="text-4xl sm:text-6xl font-black text-white tracking-tight">Stage Standby</h2>
+        <p id="stage-screen-empty-topic" class="text-base sm:text-xl text-slate-300 max-w-3xl mx-auto">Waiting for the next random chit to be drawn...</p>
+      </div>
+
+      <!-- Main Screen Live Speaker + Giant Timer -->
+      <div id="stage-screen-live" class="hidden bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950/70 border border-indigo-500/50 rounded-3xl p-8 sm:p-14 text-center space-y-6 shadow-2xl">
+        <div class="flex items-center justify-center gap-3 flex-wrap">
+          <span id="stage-screen-round" class="text-sm font-bold uppercase tracking-widest px-4 py-1.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
+            Round 1
+          </span>
+          <span id="stage-screen-serial" class="text-sm font-bold uppercase tracking-wider px-4 py-1.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700">
+            Serial #1
+          </span>
+          <span id="stage-screen-voting-badge" class="inline-block text-sm font-bold uppercase tracking-wider px-4 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            Voting Live
+          </span>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs sm:text-sm uppercase tracking-[0.25em] text-indigo-300 font-semibold">Now Speaking</p>
+          <h2 id="stage-screen-name" class="text-5xl sm:text-7xl lg:text-8xl font-black text-white tracking-tight leading-tight">—</h2>
+          <p id="stage-screen-portfolio" class="text-xl sm:text-2xl text-slate-300 font-medium">—</p>
+          <p id="stage-screen-topic" class="text-sm sm:text-base text-slate-400 pt-1 max-w-3xl mx-auto"></p>
+        </div>
+
+        <div class="pt-4 border-t border-slate-800/80">
+          <p id="stage-screen-timer" class="text-7xl sm:text-9xl lg:text-[11rem] leading-none font-mono font-black tracking-tight text-white">02:00</p>
+          <p id="stage-screen-status" class="text-sm sm:text-lg uppercase tracking-[0.25em] text-slate-400 font-semibold mt-3">READY TO START</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 1: AUDIENCE VOTE (Default) ===================== -->
+    <section id="tab-vote" class="space-y-6">
+
+      <!-- Audience Pre-Voting Check-In (Register Name Once Beforehand) -->
+      <div id="voter-checkin-wrapper">
+        <!-- State 1: Name Registration Card -->
+        <div id="voter-checkin-form-card" class="bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 space-y-3 shadow-lg">
+          <div>
+            <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+              Step 1 — Audience Check-In
+            </span>
+            <h2 class="text-base font-bold text-white mt-1.5">Enter your Name / Roll No. before voting starts</h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Save your details once now so you can submit 1–10 scores quickly across both rounds without retyping.
+            </p>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="voter-checkin-input" type="text" maxlength="80" placeholder="e.g., Riya Sharma (2515004)"
+              class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="voter-checkin-save-btn" type="button"
+              class="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-5 py-2.5 rounded-lg text-sm whitespace-nowrap transition">
+              Save &amp; Continue
+            </button>
+            <button id="voter-checkin-cancel-btn" type="button"
+              class="hidden bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium px-4 py-2.5 rounded-lg text-sm whitespace-nowrap transition">
+              Cancel
+            </button>
+          </div>
+          <p id="voter-checkin-error" class="hidden text-xs text-rose-400 font-medium"></p>
+        </div>
+
+        <!-- State 2: Compact Checked-In Bar -->
+        <div id="voter-registered-bar" class="hidden bg-slate-900 border border-emerald-500/35 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+            <p class="text-xs sm:text-sm text-slate-300 truncate">
+              Checked in as <strong id="voter-registered-name" class="text-white">—</strong>
+              <span class="text-emerald-400 font-medium ml-1 hidden sm:inline">• Ready to vote</span>
+            </p>
+          </div>
+          <button id="voter-change-btn" type="button"
+            class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 shrink-0 transition">
+            Edit Name
+          </button>
+        </div>
+      </div>
+
+      <!-- Standby Banner -->
+      <div id="stage-empty-banner" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-2">
+        <span id="stage-empty-round-label" class="inline-block text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-800 text-slate-300">
+          Round 1 — Stage Standby
+        </span>
+        <h2 class="text-xl font-bold text-white">Waiting for the next speaker's chit to be drawn</h2>
+        <p class="text-xs text-slate-400">
+          Voting opens immediately as soon as the active speaker starts their speech.
+        </p>
+      </div>
+
+      <!-- Active Stage Spotlight + Large Speaker Name & Timer -->
+      <div id="stage-live-card" class="hidden bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 border border-indigo-500/40 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="stage-round-pill" class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200 border border-indigo-500/40">
+                Round 1
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+                Now Speaking
+              </span>
+              <span id="stage-speaker-serial" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200">Serial #1</span>
+              <span id="stage-voting-pill" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                Voting Opens on Start
+              </span>
+            </div>
+            <h2 id="stage-speaker-name" class="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight">—</h2>
+            <p id="stage-speaker-portfolio" class="text-sm sm:text-base text-slate-300">—</p>
+          </div>
+
+          <div class="bg-slate-950/90 border border-slate-800 rounded-2xl px-6 py-4 text-center min-w-[210px]">
+            <p class="text-[11px] uppercase tracking-wider text-slate-400">Speaking Timer</p>
+            <p id="stage-timer-display" class="text-6xl sm:text-7xl font-mono font-extrabold tracking-wider text-white mt-1">02:00</p>
+            <p id="stage-timer-status" class="text-xs text-slate-400 mt-1">Ready</p>
+          </div>
+        </div>
+
+        <!-- State A: Voting Locked (Before Start / Paused / Closed) -->
+        <div id="vote-locked-box" class="bg-slate-950/60 border border-slate-800 rounded-xl p-5 text-center space-y-1.5">
+          <p class="text-sm font-semibold text-amber-300">Get ready — Voting will open when the speech starts</p>
+          <p id="vote-locked-msg" class="text-xs text-slate-400">
+            Rating unlocks immediately as soon as the timer starts.
+          </p>
+        </div>
+
+        <!-- State B: Already Voted for Current Speaker in This Round -->
+        <div id="vote-done-box" class="hidden bg-emerald-950/50 border border-emerald-700/60 rounded-xl p-5 text-center space-y-1.5">
+          <h3 class="text-lg font-bold text-emerald-300">Vote Recorded!</h3>
+          <p id="vote-done-msg" class="text-sm text-emerald-200">You have already scored this speaker in this round.</p>
+        </div>
+
+        <!-- State C: Active 1–10 Voting Form (No Name Input Needed During Voting) -->
+        <div id="vote-active-form" class="hidden space-y-5">
+          <!-- Shown only if voter skipped Check-In beforehand -->
+          <div id="vote-missing-name-alert" class="hidden bg-amber-950/60 border border-amber-500/50 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p class="text-xs text-amber-200">
+              Please complete <strong>Step 1 — Audience Check-In</strong> at the top of this page before submitting your score.
+            </p>
+            <button id="vote-focus-checkin-btn" type="button"
+              class="self-start sm:self-auto bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs px-3.5 py-1.5 rounded-lg transition whitespace-nowrap">
+              Enter Name Above ↑
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span class="text-xs text-slate-400 shrink-0">Voting As</span>
+              <span id="vote-active-voter-label" class="text-sm font-semibold text-white truncate">Not registered yet</span>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span class="text-xs text-slate-400 shrink-0">Selected Score</span>
+              <span id="audience-selected-score" class="text-base font-bold text-indigo-300">Not selected</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-2">
+              Rate this speaker (1 = Needs Improvement, 10 = Outstanding) *
+            </label>
+            <div id="audience-score-grid" class="grid grid-cols-5 sm:grid-cols-10 gap-2"></div>
+          </div>
+
+          <div>
+            <label for="vote-reason" class="block text-xs font-medium text-slate-300 mb-1">
+              Which specific point did you like? <span class="text-slate-400">(Optional)</span>
+            </label>
+            <textarea id="vote-reason" rows="2" maxlength="400"
+              placeholder="Optional: briefly note an argument, rebuttal, or data point that stood out..."
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            <div class="flex justify-between text-xs mt-1">
+              <span class="text-slate-400">Optional — you can submit your score without writing a comment</span>
+              <span id="char-count" class="text-slate-400">0 / 400</span>
+            </div>
+          </div>
+
+          <p id="vote-error" class="hidden text-xs text-rose-400 font-medium"></p>
+
+          <button id="submit-vote-btn"
+            class="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-emerald-950/50">
+            Submit Score for Active Speaker
+          </button>
+        </div>
+      </div>
+
+      <!-- Participants Directory (Random Chit Mode — Serial Numbers Only) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-white">
+              Participants — <span id="audience-roster-round-label" class="text-indigo-300">Round 1</span>
+            </h2>
+            <p class="text-xs text-slate-400">Speakers are called via random chit draw. You can score each speaker once per round.</p>
+          </div>
+          <input id="speaker-search" type="text" placeholder="Search by serial or name..."
+            class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div id="speaker-roster-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 2: JUDGE PORTAL (#judge — Scoring Only, No Live Results) ===================== -->
+    <section id="tab-judge" class="hidden space-y-6">
+      <!-- Judge Login Gate -->
+      <div id="judge-login" class="max-w-md mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">Judge Panel Login</h2>
+          <p class="text-xs text-slate-400 mt-1">Sign in with your name to submit 3-criteria ratings (Content, Delivery, Communication) across Round 1 &amp; Round 2.</p>
+        </div>
+        <div>
+          <label for="judge-name-input" class="block text-xs text-slate-300 mb-1">Judge Name *</label>
+          <input id="judge-name-input" type="text" maxlength="60" placeholder="e.g., Dr. A. K. Mishra"
+            class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="judge-passcode" class="block text-xs text-slate-300 mb-1">Judge Passcode *</label>
+          <input id="judge-passcode" type="password" placeholder="Enter judge passcode"
+            class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <button id="judge-login-btn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg transition">
+          Enter Judge Portal
+        </button>
+        <p id="judge-login-err" class="hidden text-xs text-rose-400"></p>
+      </div>
+
+      <!-- Unlocked Judge Workspace (Scoring Only — Final Standings Appear Only When Admin Publishes Leaderboard) -->
+      <div id="judge-panel" class="hidden space-y-6">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p class="text-xs uppercase tracking-wider text-indigo-400 font-semibold">Judge Scoring Portal</p>
+            <h2 id="judge-welcome-name" class="text-lg font-bold text-white">Signed in</h2>
+          </div>
+          <button id="judge-logout-btn" class="self-start sm:self-auto text-xs px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+            Switch Judge
+          </button>
+        </div>
+
+        <!-- Active Speaker Spotlight -->
+        <div id="judge-stage-banner" class="hidden bg-indigo-950/40 border border-indigo-500/40 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="judge-stage-round" class="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-500/25 text-indigo-200 border border-indigo-500/40">Round 1</span>
+                <span class="text-xs uppercase tracking-wider font-semibold text-indigo-300">Currently Speaking on Stage</span>
+                <span id="judge-stage-serial" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200">Serial #1</span>
+              </div>
+              <h3 id="judge-stage-name" class="text-2xl font-bold text-white mt-1">—</h3>
+            </div>
+            <div class="text-left sm:text-right">
+              <span class="text-xs text-slate-400 block">Timer</span>
+              <span id="judge-stage-timer" class="font-mono text-3xl font-bold text-white">02:00</span>
+            </div>
+          </div>
+
+          <div id="judge-stage-scores" class="space-y-3"></div>
+        </div>
+
+        <!-- Participants Status List (Judge's Own Confirmed Scores Only) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-white">
+                Participants — <span id="judge-roster-round-label" class="text-indigo-300">Round 1</span>
+              </h3>
+              <p class="text-xs text-slate-400">Rate Content, Delivery, and Communication (1–10 each) while the speaker is on stage, then click Confirm to lock. Official standings appear only when published by Admin.</p>
+            </div>
+            <input id="judge-speaker-search" type="text" placeholder="Filter by serial or name..."
+              class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div id="judge-speaker-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== VIEW 3: ADMIN CONSOLE (#admin) ===================== -->
+    <section id="tab-admin" class="hidden space-y-6">
+      <!-- Admin Passcode Gate -->
+      <div id="admin-login" class="max-w-sm mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
+        <h2 class="text-lg font-bold text-white">Organizer Admin Login</h2>
+        <p class="text-xs text-slate-400">Control Round 1 &amp; Round 2, random chits, live timer, Top 7/10 finalists, leaderboards, and QR codes.</p>
+        <input id="admin-passcode" type="password" placeholder="Enter admin passcode"
+          class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button id="admin-login-btn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold py-2.5 rounded-lg transition">
+          Unlock Admin Panel
+        </button>
+        <p id="admin-login-err" class="hidden text-xs text-rose-400">Incorrect passcode.</p>
+      </div>
+
+      <!-- Unlocked Admin Dashboard -->
+      <div id="admin-panel" class="hidden space-y-6">
+
+        <!-- 1. LIVE ROUND SWITCHER, CHIT PICKER & TIMER CONTROL DECK -->
+        <div class="bg-gradient-to-br from-slate-900 to-indigo-950/40 border border-indigo-500/40 rounded-2xl p-5 space-y-5">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
+            <div class="space-y-1">
+              <h2 class="text-lg font-bold text-indigo-300">Live Stage, Round Switcher &amp; Chit Control</h2>
+              <p id="admin-stage-round-note" class="text-xs text-slate-400">
+                Audience &amp; Judge voting open immediately on Start. Switch between Round 1 and Round 2 cleanly with separate scores.
+              </p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <div class="flex bg-slate-950 border border-slate-700 p-1 rounded-xl">
+                <button id="admin-round-btn-r1" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">
+                  Round 1 (All)
+                </button>
+                <button id="admin-round-btn-r2" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white transition">
+                  Round 2 (Finalists)
+                </button>
+              </div>
+              <button id="admin-open-stage-screen-btn" type="button"
+                class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition">
+                📺 Open Main Screen (#stage)
+              </button>
+              <span id="admin-stage-state-badge" class="self-start lg:self-auto text-xs font-semibold px-3 py-1.5 rounded-full bg-slate-800 text-slate-300">
+                Idle
+              </span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center">
+            <div class="lg:col-span-2 space-y-3">
+              <!-- Quick Chit Serial / Name Lookup -->
+              <div>
+                <label for="admin-chit-search" class="block text-xs text-slate-300 mb-1">
+                  Random Chit Drawn? Type Serial No. or Name &amp; press Enter
+                </label>
+                <div class="flex gap-2">
+                  <input id="admin-chit-search" type="text" placeholder="e.g., 14 or Aarav"
+                    class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-400" />
+                  <button id="admin-chit-pick-btn" type="button"
+                    class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-lg text-sm whitespace-nowrap transition">
+                    Stage Chit
+                  </button>
+                </div>
+              </div>
+
+              <!-- Or Pick from Dropdown -->
+              <div>
+                <label for="admin-speaker-select" class="block text-xs text-slate-300 mb-1">Or Select Participant on Stage</label>
+                <select id="admin-speaker-select"
+                  class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="">— No Speaker Active (Standby) —</option>
+                </select>
+              </div>
+
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button id="admin-start-timer-btn" class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 px-4 py-2 rounded-lg text-sm font-semibold transition">
+                  ▶ Start 2:00 Speech
+                </button>
+                <button id="admin-pause-timer-btn" class="bg-amber-600 hover:bg-amber-500 disabled:opacity-50 px-4 py-2 rounded-lg text-sm font-semibold transition">
+                  ⏸ Pause / Resume
+                </button>
+                <button id="admin-add-30s-btn" class="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 px-3 py-2 rounded-lg text-sm font-medium transition">
+                  +30s
+                </button>
+                <button id="admin-reset-timer-btn" class="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 px-3 py-2 rounded-lg text-sm font-medium transition">
+                  ↺ Reset 2:00
+                </button>
+                <button id="admin-close-stage-btn" class="bg-rose-700 hover:bg-rose-600 disabled:opacity-50 px-3 py-2 rounded-lg text-sm font-medium transition">
+                  ⏹ Finish &amp; Close Stage
+                </button>
+              </div>
+
+              <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
+                <input id="cfg-auto-close" type="checkbox" class="accent-indigo-500 w-4 h-4" />
+                Auto-lock audience voting immediately at 00:00 (leave unchecked to let voters finish until you close stage)
+              </label>
+            </div>
+
+            <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-4 text-center">
+              <p class="text-xs uppercase tracking-wider text-slate-400">Live Synced Clock</p>
+              <p id="admin-stage-timer" class="text-5xl font-mono font-bold text-white mt-1">02:00</p>
+              <p id="admin-stage-duration-label" class="text-[11px] text-slate-400 mt-1">Voting opens immediately on Start</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. ROUND 2 FINALISTS SELECTOR (TOP 7 / TOP 10 FROM ROUND 1) -->
+        <div class="bg-slate-900 border border-amber-500/30 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-base font-bold text-amber-300">Round 2 Finalists Selection (Top 7 / Top 10)</h2>
+                <span id="r2-finalists-count" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40">
+                  0 selected
+                </span>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">
+                After Round 1 finishes, auto-pick the Top 7 or Top 10 highest-scoring participants (or click individual cards to adjust for ties/dropouts). Only selected finalists appear in Round 2.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="r2-select-top7-btn" type="button" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-3.5 py-2 rounded-lg text-xs transition">
+                ★ Select Top 7 (from R1)
+              </button>
+              <button id="r2-select-top10-btn" type="button" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3.5 py-2 rounded-lg text-xs transition">
+                ★ Select Top 10 (from R1)
+              </button>
+              <button id="r2-select-all-btn" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium px-3 py-2 rounded-lg text-xs transition">
+                Select All
+              </button>
+              <button id="r2-clear-btn" type="button" class="bg-slate-800 hover:bg-rose-900/70 text-slate-300 font-medium px-3 py-2 rounded-lg text-xs transition">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div id="r2-finalists-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 max-h-[260px] overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- 3. CONFIDENTIAL LIVE STANDINGS & ADMIN-ONLY LEADERBOARD PUBLISH -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-lg font-bold text-white">Confidential Live Standings (Admin Only)</h2>
+                <div class="flex bg-slate-950 border border-slate-700 p-0.5 rounded-lg">
+                  <button id="admin-standings-tab-r1" type="button" class="px-3 py-1 rounded-md text-xs font-semibold bg-indigo-600 text-white">Round 1</button>
+                  <button id="admin-standings-tab-r2" type="button" class="px-3 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white">Round 2</button>
+                </div>
+                <span id="admin-leaderboard-status" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                  Public Leaderboard: Hidden
+                </span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">
+                Hidden from Audience, Judges, and Main Screen until you click Publish. Round 1 shows all participants' scores; Round 2 shows First Place, Runner Up &amp; all finalists' scores.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="publish-leaderboard-btn" class="bg-amber-500 hover:bg-amber-400 text-slate-950 disabled:opacity-50 px-3.5 py-2 rounded-lg text-xs font-bold transition shadow-lg shadow-amber-950/40">
+                🏆 Publish Round 1 Leaderboard
+              </button>
+              <button id="hide-leaderboard-btn" class="hidden bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3.5 py-2 rounded-lg text-xs font-semibold transition">
+                Hide Leaderboard
+              </button>
+              <button id="export-csv-btn" class="bg-emerald-700 hover:bg-emerald-600 px-3.5 py-2 rounded-lg text-xs font-semibold transition">
+                Export Results CSV
+              </button>
+              <button id="export-comments-csv-btn" class="bg-slate-700 hover:bg-slate-600 px-3.5 py-2 rounded-lg text-xs font-semibold transition">
+                Export Comments CSV
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <p class="text-xs text-slate-400">Participants in Round</p>
+              <p id="admin-stat-speakers" class="text-2xl font-bold mt-0.5">0</p>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <p class="text-xs text-slate-400">Valid Audience Votes</p>
+              <p id="admin-stat-votes" class="text-2xl font-bold text-emerald-400 mt-0.5">0</p>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <p class="text-xs text-slate-400">Active Judges</p>
+              <p id="admin-stat-judges" class="text-2xl font-bold text-amber-400 mt-0.5">0</p>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <p class="text-xs text-slate-400">Weight Split</p>
+              <p class="text-2xl font-bold text-indigo-400 mt-0.5">80 / 20</p>
+            </div>
+          </div>
+
+          <div id="admin-results-list" class="space-y-2.5"></div>
+        </div>
+
+        <!-- 4. ROLE QR CODES & PORTAL LINKS (Audience, Judge, Main Screen, Admin) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+          <div class="md:col-span-2 space-y-3">
+            <h2 class="text-base font-bold text-indigo-300">Role QR Codes &amp; Portal Links</h2>
+            <p class="text-xs text-slate-400">
+              Generate separate QR codes for Audience, Judges, and Main Screen. Public navigation links are removed so spectators stay on the Audience screen.
+            </p>
+            <p id="qr-localhost-warning" class="hidden text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">
+              This URL is a local address. Deploy to GitHub Pages first, open the live <code>https://</code> link, then download your QR codes.
+            </p>
+
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-qr-role="" class="qr-role-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">Audience QR</button>
+              <button type="button" data-qr-role="judge" class="qr-role-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white">Judge QR</button>
+              <button type="button" data-qr-role="stage" class="qr-role-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:text-white">Main Screen QR</button>
+            </div>
+
+            <div class="flex gap-2">
+              <input id="qr-url-input" type="text"
+                class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button id="generate-qr-btn" class="bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-lg text-sm font-medium transition">
+                Update QR
+              </button>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button id="download-qr-btn" class="bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 rounded-lg text-xs font-semibold transition">
+                Download Audience QR (PNG)
+              </button>
+              <button id="fullscreen-qr-btn" class="bg-slate-700 hover:bg-slate-600 px-3.5 py-2 rounded-lg text-xs font-semibold transition">
+                Projector View
+              </button>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1 border-t border-slate-800">
+              <button id="copy-audience-link-btn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg text-xs font-medium transition">
+                Copy Audience Link
+              </button>
+              <button id="copy-judge-link-btn" class="bg-amber-900/60 hover:bg-amber-800 border border-amber-500/40 px-3 py-1.5 rounded-lg text-xs font-medium transition">
+                Copy Judge Link (#judge)
+              </button>
+              <button id="copy-stage-link-btn" class="bg-emerald-900/60 hover:bg-emerald-800 border border-emerald-500/40 px-3 py-1.5 rounded-lg text-xs font-medium transition">
+                Copy Main Screen (#stage)
+              </button>
+              <button id="copy-admin-link-btn" class="bg-indigo-900/60 hover:bg-indigo-800 border border-indigo-500/40 px-3 py-1.5 rounded-lg text-xs font-medium transition">
+                Copy Admin Link (#admin)
+              </button>
+            </div>
+          </div>
+          <div class="flex justify-center">
+            <div id="qr-box" class="bg-white p-3 rounded-xl shadow-lg min-w-[244px] min-h-[244px] flex items-center justify-center"></div>
+          </div>
+        </div>
+
+        <!-- 5. EVENT SETTINGS, TOPICS & SERIAL-NUMBERED PARTICIPANTS -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 h-fit">
+            <h2 class="text-base font-bold">Event Settings &amp; Round Topics</h2>
+            <div class="space-y-2.5">
+              <div>
+                <label for="cfg-title" class="block text-[11px] text-slate-400 mb-1">Event Title</label>
+                <input id="cfg-title" type="text" placeholder="Youth Parliament 2026" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label for="cfg-topic-r1" class="block text-[11px] text-slate-400 mb-1">Round 1 Debate Topic</label>
+                <input id="cfg-topic-r1" type="text" placeholder="Round 1 Topic..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label for="cfg-topic-r2" class="block text-[11px] text-slate-400 mb-1">Round 2 Debate Topic (Finalists)</label>
+                <input id="cfg-topic-r2" type="text" placeholder="Round 2 Topic..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label for="cfg-speech-duration" class="block text-[11px] text-slate-400 mb-1">Speech Timer Duration</label>
+                <select id="cfg-speech-duration" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+                  <option value="120">2:00 minutes (120s)</option>
+                  <option value="150">2:30 minutes (150s)</option>
+                  <option value="180">3:00 minutes (180s)</option>
+                </select>
+              </div>
+            </div>
+            <div class="space-y-2 text-sm">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input id="cfg-voting-open" type="checkbox" class="accent-indigo-500 w-4 h-4" />
+                Master Voting Switch Enabled
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input id="cfg-allow-multi" type="checkbox" class="accent-indigo-500 w-4 h-4" />
+                Testing Mode (Allow re-voting on same device)
+              </label>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="save-config-btn" class="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2 rounded-lg text-sm font-medium transition">
+                Save Settings
+              </button>
+              <button id="seed-speakers-btn" class="bg-slate-700 hover:bg-slate-600 disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-medium transition">
+                Load 28 Sample
+              </button>
+              <button id="reset-completed-btn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-2 rounded-lg text-xs font-medium transition">
+                Reset Active Round Spoken
+              </button>
+              <button id="reset-votes-btn" class="bg-rose-900/70 hover:bg-rose-800 border border-rose-700 disabled:opacity-50 px-3 py-2 rounded-lg text-xs font-medium transition">
+                Reset Active Round Votes
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 h-fit">
+            <h2 class="text-base font-bold">Add Participants (Serial No.)</h2>
+            <p class="text-xs text-slate-400">
+              One per line. Auto-assigns serial numbers, or specify them directly: <code>1 | Aarav Verma | Finance</code> or <code>Aarav Verma | Finance</code>
+            </p>
+            <textarea id="bulk-speakers" rows="8" placeholder="1 | Aarav Verma | Finance&#10;2 | Diya Nair | Education&#10;3 | Kabir Sen | Defence"
+              class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+            <button id="bulk-add-btn" class="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2 rounded-lg text-sm font-medium transition">
+              Add Participants
+            </button>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+            <div>
+              <h2 class="text-base font-bold">All Participants (Chit Directory)</h2>
+              <p class="text-xs text-slate-400">Click <code>#Serial</code> to edit number, or click <strong>Stage</strong> when a chit is drawn.</p>
+            </div>
+            <div id="admin-speakers-list" class="space-y-2 max-h-[380px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+
+        <!-- 6. ANTI-BIAS VOTE MODERATION -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold">Anti-Bias Audience Vote Moderation</h2>
+              <p class="text-xs text-slate-400">Flag spam or biased votes to exclude them from that round's 20% audience mean.</p>
+            </div>
+            <select id="mod-filter-round" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
+              <option value="all">All Rounds</option>
+              <option value="r1">Round 1 Only</option>
+              <option value="r2">Round 2 Only</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto max-h-[380px] overflow-y-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="text-xs text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="py-2">Round</th>
+                  <th class="py-2">Voter</th>
+                  <th class="py-2">Speaker</th>
+                  <th class="py-2">Score</th>
+                  <th class="py-2">Comment</th>
+                  <th class="py-2 text-right">Moderation</th>
+                </tr>
+              </thead>
+              <tbody id="moderation-table-body" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Fullscreen QR Modal for Auditorium Projector -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center space-y-6">
+    <h2 id="modal-event-title" class="text-3xl font-bold text-white">Scan to Vote Live</h2>
+    <div id="qr-modal-box" class="bg-white p-6 rounded-2xl shadow-2xl"></div>
+    <p id="modal-url-text" class="text-indigo-300 font-mono text-sm break-all"></p>
+    <button id="close-qr-modal" class="bg-slate-800 hover:bg-slate-700 px-6 py-2 rounded-lg text-sm font-medium transition">
+      Close Projector View
+    </button>
+  </div>
+
+  <script type="module" src="app.js?v=11"></script>
+</body>
+</html>
